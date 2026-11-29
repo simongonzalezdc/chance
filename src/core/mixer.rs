@@ -1,5 +1,6 @@
 use crate::core::source::Source;
 use crate::core::{SourceError, SourceHealth, SourceKind};
+use std::sync::Mutex;
 
 /// A source that mixes multiple independent sources via HKDF-SHA-256.
 ///
@@ -10,14 +11,25 @@ pub struct Mixer {
     sources: Vec<Box<dyn Source>>,
     name: String,
     counter: u64,
+    last_kind: Mutex<SourceKind>,
 }
 
 impl Mixer {
     pub fn new(sources: Vec<Box<dyn Source>>, name: &str) -> Self {
+        let initial_kind = if !sources.is_empty()
+            && sources
+                .iter()
+                .all(|source| matches!(source.kind(), SourceKind::Csprng | SourceKind::Trng))
+        {
+            SourceKind::Csprng
+        } else {
+            SourceKind::Prng
+        };
         Self {
             sources,
             name: name.to_string(),
             counter: 0,
+            last_kind: Mutex::new(initial_kind),
         }
     }
 
@@ -72,10 +84,15 @@ impl Mixer {
     fn ensure_buffer(&mut self, buf: &mut [u8]) -> Result<(), SourceError> {
         let needed = buf.len();
         let mut outputs: Vec<Vec<u8>> = Vec::new();
+        let mut all_contributors_strong = true;
         for source in &mut self.sources {
             let mut out = vec![0u8; needed];
             match source.fill_bytes(&mut out) {
-                Ok(_) => outputs.push(out),
+                Ok(_) => {
+                    all_contributors_strong &=
+                        matches!(source.kind(), SourceKind::Csprng | SourceKind::Trng);
+                    outputs.push(out);
+                }
                 Err(e) => {
                     // W10: structured log instead of stderr; the mixer keeps
                     // going on the remaining healthy sources.
@@ -87,6 +104,13 @@ impl Mixer {
                 }
             }
         }
+
+        *self.last_kind.lock().unwrap_or_else(|e| e.into_inner()) =
+            if !outputs.is_empty() && all_contributors_strong {
+                SourceKind::Csprng
+            } else {
+                SourceKind::Prng
+            };
 
         if outputs.is_empty() {
             return Err(SourceError::GenerationFailed(
@@ -106,7 +130,7 @@ impl Source for Mixer {
     }
 
     fn kind(&self) -> SourceKind {
-        SourceKind::Csprng
+        *self.last_kind.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     fn generate_u64(&mut self) -> Result<u64, SourceError> {
@@ -183,6 +207,42 @@ mod tests {
         let sources: Vec<Box<dyn Source>> =
             vec![Box::new(OsCsprng::new()), Box::new(OsCsprng::new())];
         Mixer::new(sources, "test-mixer")
+    }
+
+    #[test]
+    fn prng_mix_is_not_reported_as_csprng() {
+        let mixer = crate::sources::create_source("mix:xoshiro256**,pcg64", None)
+            .expect("PRNG mix should be constructible");
+        assert_eq!(mixer.kind(), SourceKind::Prng);
+    }
+
+    struct AlwaysPrng;
+    impl Source for AlwaysPrng {
+        fn name(&self) -> String {
+            "always-prng".to_string()
+        }
+        fn kind(&self) -> SourceKind {
+            SourceKind::Prng
+        }
+        fn generate_u64(&mut self) -> Result<u64, SourceError> {
+            Ok(1)
+        }
+        fn fill_bytes(&mut self, buf: &mut [u8]) -> Result<(), SourceError> {
+            buf.fill(1);
+            Ok(())
+        }
+        fn health(&self) -> SourceHealth {
+            SourceHealth::Healthy
+        }
+    }
+
+    #[test]
+    fn failed_strong_source_does_not_label_weak_fallback_csprng() {
+        let sources: Vec<Box<dyn Source>> = vec![Box::new(AlwaysDown), Box::new(AlwaysPrng)];
+        let mut mixer = Mixer::new(sources, "mix:os-csprng,always-prng");
+        assert_eq!(mixer.kind(), SourceKind::Prng);
+        mixer.generate_u64().expect("weak fallback should generate");
+        assert_eq!(mixer.kind(), SourceKind::Prng);
     }
 
     /// Regression for B3: requesting more than the old fixed 64-byte OKM buffer
