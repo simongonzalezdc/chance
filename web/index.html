@@ -102,7 +102,7 @@
 
   /* ===== main · method index + ritual stage ===== */
   .bento-main{display:grid;grid-template-columns:236px 1fr;gap:var(--s6);align-items:start}
-  @media (max-width:880px){.bento-main{grid-template-columns:1fr}.ctrl-row{grid-template-columns:1fr}.masthead{flex-direction:column;align-items:flex-start}}
+  @media (max-width:880px){.bento-main{grid-template-columns:1fr}.ctrl-row{grid-template-columns:1fr}.masthead{flex-direction:column;align-items:flex-start}.stats{gap:var(--s2)}}
 
   aside.rail{position:sticky;top:var(--s3)}
   .rail h3{font-family:var(--font-mono);font-size:var(--step--2);text-transform:uppercase;
@@ -294,7 +294,7 @@
     <div class="brand">
       <div class="kicker">Meridian · antiquarian observatory of chance</div>
       <div class="wordmark">chance<em>.</em></div>
-      <div class="tag">a randomness ritual · os-csprng · legit under the hood</div>
+      <div class="tag">a randomness ritual · selectable sources · chance serve required</div>
     </div>
     <div class="stats">
       <div class="stat">
@@ -314,6 +314,7 @@
     <label class="fld"><span>source</span><select id="source"><option>loading…</option></select></label>
     <label class="fld"><span>seed</span><input id="seed" type="text" placeholder="optional — deterministic sources only" /></label>
   </div>
+  <p class="sdesc">This is a static console. GitHub Pages has no generation API; generation needs a separately running <code>chance serve</code>. Security-sensitive bytes and passwords require <code>os-csprng</code> or unseeded <code>chacha20</code>; seeded or other sources may be predictable.</p>
 
   <div class="bento-main">
     <aside class="rail">
@@ -364,8 +365,8 @@
 const METHODS=[
  {key:"roll",n:"Roll dice",d:"Standard RPG notation — d20, 4d6kh3, 2d20adv, 8d6!.",r:"dice",
   fields:[{k:"notation",label:"notation",type:"text",def:"d20",ph:"d20 · 3d6 · 2d20adv"}]},
- {key:"flip",n:"Flip coin",d:"Fair coin flips — rendered as coins.",r:"coin",
-  fields:[{k:"times",label:"times",type:"number",def:1,min:1,max:1000}]},
+ {key:"flip",n:"Flip coin",d:"Fair coin flips — rendered as coins. Web limit 1,000 flips; the API accepts up to 1,000,000.",r:"coin",
+  fields:[{k:"times",label:"times (web limit 1,000; API 1,000,000)",type:"number",def:1,min:1,max:1000}]},
  {key:"draw",n:"Draw cards",d:"Draw from a shuffled 52-card deck — rendered as faces.",r:"cards",
   fields:[{k:"count",label:"count",type:"number",def:5,min:1,max:52}]},
  {key:"pick",n:"Pick winner",d:"Pick one or more from a list.",r:"list",
@@ -374,30 +375,30 @@ const METHODS=[
   fields:[{k:"items",label:"items (one per line)",type:"textarea",def:"copper\ngold\namber\nbone"}]},
  {key:"int",n:"Integer",d:"Uniform random integer in a closed range.",r:"number",
   fields:[{k:"min",label:"min",type:"number",def:1},{k:"max",label:"max",type:"number",def:100}]},
- {key:"bytes",n:"Random bytes",d:"Cryptographic random bytes — rendered as a bit field.",r:"bits",
-  fields:[{k:"count",label:"count",type:"number",def:16,min:1,max:4096},{k:"encoding",label:"encoding",type:"select",def:"hex",opts:["hex","base64"]}]},
+ {key:"bytes",n:"Random bytes",d:"Bytes from the selected source; only os-csprng or unseeded chacha20 are suitable for security-sensitive use. Web limit 4,096 bytes; the API accepts up to 1,048,576.",r:"bits",
+  fields:[{k:"count",label:"count (web limit 4,096; API 1,048,576)",type:"number",def:16,min:1,max:4096},{k:"encoding",label:"encoding",type:"select",def:"hex",opts:["hex","base64"]}]},
  {key:"uuid",n:"UUID",d:"Generate a UUID.",r:"mono",
   fields:[{k:"version",label:"version",type:"select",def:"4",opts:["4","7"]}]},
- {key:"password",n:"Password",d:"Generate a strong password.",r:"mono",
-  fields:[{k:"length",label:"length",type:"number",def:16,min:4,max:128},{k:"symbols",label:"symbols",type:"bool",def:true}]},
+ {key:"password",n:"Password",d:"Generate a password using the selected source. For security-sensitive use, choose os-csprng or unseeded chacha20; seeded or other sources may be predictable. Web limit 128 characters; the API accepts up to 1,024.",r:"mono",
+  fields:[{k:"length",label:"length (web limit 128; API 1,024)",type:"number",def:16,min:4,max:128},{k:"symbols",label:"symbols",type:"bool",def:true}]},
  {key:"runes",n:"Runes",d:"Draw Elder Futhark runes.",r:"runes",
   fields:[{k:"count",label:"count",type:"number",def:1,min:1,max:24}]},
  {key:"iching",n:"I Ching",d:"Cast a hexagram by coins or yarrow.",r:"iching",
   fields:[{k:"method",label:"method",type:"select",def:"coin",opts:["coin","yarrow"]}]},
- {key:"tarot",n:"Tarot",d:"Draw Major Arcana cards.",r:"tarot",
-  fields:[{k:"count",label:"count",type:"number",def:1,min:1,max:22}]},
+ {key:"tarot",n:"Tarot",d:"Draw from the complete 78-card Tarot deck: 22 Major Arcana and 56 Minor Arcana.",r:"tarot",
+  fields:[{k:"count",label:"count (78-card deck)",type:"number",def:1,min:1,max:78}]},
  {key:"dominoes",n:"Dominoes",d:"Draw double-six dominoes.",r:"dominoes",
   fields:[{k:"set",label:"double set",type:"number",def:6,min:0,max:18},{k:"count",label:"count",type:"number",def:1,min:1,max:100}]},
  {key:"roulette",n:"Roulette",d:"Spin a European or American wheel.",r:"roulette",
   fields:[{k:"variant",label:"variant",type:"select",def:"european",opts:["european","american"]}]},
  {key:"lottery",n:"Lottery",d:"Draw lottery numbers from a pool.",r:"lottery",
   fields:[{k:"pool",label:"pool",type:"number",def:49,min:1,max:99},{k:"pick",label:"pick",type:"number",def:6,min:1,max:20},{k:"bonus_pool",label:"bonus pool",type:"number",def:"",ph:"optional"}]},
- {key:"knucklebones",n:"Knucklebones",d:"Cast four-sided astragali.",r:"kbones",
-  fields:[{k:"count",label:"count",type:"number",def:4,min:1,max:50}]},
+ {key:"knucklebones",n:"Knucklebones",d:"Cast four-sided astragali. Web limit 50; the API accepts up to 1,000.",r:"kbones",
+  fields:[{k:"count",label:"count (web limit 50; API 1,000)",type:"number",def:4,min:1,max:50}]},
  {key:"teetotum",n:"Teetotum",d:"Spin a teetotum, or a dreidel.",r:"teetotum",
   fields:[{k:"dreidel",label:"dreidel",type:"bool",def:false}]},
- {key:"cowrie",n:"Cowrie shells",d:"Cast cowrie shells and read the meaning.",r:"cowrie",
-  fields:[{k:"shells",label:"shells",type:"number",def:4,min:1,max:16}]},
+ {key:"cowrie",n:"Cowrie shells",d:"Cast cowrie shells and read the meaning. Web limit 16 shells; the API accepts up to 64.",r:"cowrie",
+  fields:[{k:"shells",label:"shells (web limit 16; API 64)",type:"number",def:4,min:1,max:16}]},
  {key:"lots",n:"Draw lots",d:"Sortition — draw lots from a list.",r:"list",
   fields:[{k:"items",label:"options (one per line)",type:"textarea",def:"Go\nStay\nWait"},{k:"count",label:"count",type:"number",def:1,min:1,max:100}]},
 ];
@@ -904,7 +905,7 @@ function empty(t){const e=node("div","empty");const a=K.ac;
     `</svg></div>`+
     `<div class="eye">awaiting the cast</div>`+
     `<div class="msg">${esc(t)}</div>`+
-    `<div class="note">Every byte is rolled live by <code>chance</code> — then visualized.</div>`;
+    `<div class="note">Bytes from the selected source are visualized here.</div>`;
   return e;}
 function resetOut(){
   eRes.innerHTML="";eRes.appendChild(empty("Pick a method and cast."));

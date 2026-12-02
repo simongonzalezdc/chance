@@ -5,7 +5,7 @@ edition = "2021"
 authors = ["Simon Gonzalez De Cruz"]
 description = "A fancy, fun, beautiful multi-source random number generator."
 license = "MIT"
-repository = "https://github.com/simongonzalezdecruz/chance"
+repository = "https://github.com/simongonzalezdc/chance"
 rust-version = "1.80"
 
 [[bin]]
