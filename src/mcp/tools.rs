@@ -139,7 +139,7 @@ pub fn all_tools() -> Vec<Tool> {
         ),
         tool(
             "chance_bytes",
-            "Generate cryptographically random bytes encoded as hex or base64. Returns the encoded byte string and count. Use when generating tokens, salts, or raw entropy. Pass count and encoding from the user request.",
+            "Generate random bytes encoded as hex or base64. Output depends on the selected source and seed. Pass count and encoding from the user request.",
             &[],
             json!({
                 "count": {
@@ -172,7 +172,7 @@ pub fn all_tools() -> Vec<Tool> {
         ),
         tool(
             "chance_password",
-            "Generate a random password. Returns the generated password string. Use when creating credentials or secrets. Pass length and symbols from the user request.",
+            "Generate a random password. Output depends on the selected source and seed. Pass length and symbols from the user request.",
             &[],
             json!({
                 "length": {
@@ -492,6 +492,26 @@ pub fn call_tool(params: &CallToolParams) -> CallToolResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn descriptions_do_not_claim_security_for_selectable_prng() {
+        let source = crate::sources::create_source("pcg64", None).unwrap();
+        assert_eq!(source.kind(), crate::core::SourceKind::Prng);
+        for tool in all_tools()
+            .iter()
+            .filter(|t| t.name == "chance_bytes" || t.name == "chance_password")
+        {
+            let description = tool.description.as_deref().unwrap().to_lowercase();
+            for claim in ["cryptograph", "credential", "secret", "token", "strong"] {
+                assert!(
+                    !description.contains(claim),
+                    "{}: {}",
+                    tool.name,
+                    description
+                );
+            }
+        }
+    }
 
     /// W8: an over-cap argument must surface as a tool error result
     /// (`is_error == true`), never a panic. The services layer enforces the

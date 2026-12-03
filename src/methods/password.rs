@@ -26,10 +26,7 @@ impl Default for PasswordOptions {
     }
 }
 
-pub fn generate_password(
-    source: &mut dyn Source,
-    options: &PasswordOptions,
-) -> Result<String, crate::core::SourceError> {
+fn alphabet(options: &PasswordOptions) -> Vec<u8> {
     let mut alphabet: Vec<u8> = Vec::new();
     if options.lower {
         alphabet.extend_from_slice(LOWER);
@@ -44,6 +41,18 @@ pub fn generate_password(
         alphabet.extend_from_slice(SYMBOLS);
     }
 
+    alphabet
+}
+
+pub(crate) fn alphabet_size(options: &PasswordOptions) -> usize {
+    alphabet(options).len()
+}
+
+pub fn generate_password(
+    source: &mut dyn Source,
+    options: &PasswordOptions,
+) -> Result<String, crate::core::SourceError> {
+    let alphabet = alphabet(options);
     if alphabet.is_empty() {
         return Err(crate::core::SourceError::GenerationFailed(
             "password alphabet is empty".to_string(),

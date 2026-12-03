@@ -274,11 +274,7 @@ pub fn password(req: &PasswordRequest) -> Result<ApiResponse<String>, SourceErro
     };
     let pw = generate_password(source.as_mut(), &options)?;
     let latency = start.elapsed().as_secs_f64() * 1000.0;
-    let alphabet_size = if options.symbols {
-        26 + 26 + 10 + 25
-    } else {
-        26 + 26 + 10
-    } as f64;
+    let alphabet_size = crate::methods::password::alphabet_size(&options) as f64;
 
     Ok(ApiResponse {
         result: pw,
@@ -612,6 +608,13 @@ fn probe_source(display_name: &str, source_name: &str) -> &'static str {
 mod tests {
     use super::*;
     use crate::core::SourceError;
+
+    #[test]
+    fn password_entropy_uses_actual_alphabet_size() {
+        let result = password(&PasswordRequest::default()).unwrap();
+        let expected = 16.0 * (88.0_f64).log2();
+        assert!((result.provenance.entropy_bits - expected).abs() < 1e-10);
+    }
 
     #[test]
     fn bytes_count_over_cap_rejected() {
