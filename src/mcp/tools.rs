@@ -513,6 +513,65 @@ mod tests {
         }
     }
 
+    /// The tools accept any selectable source, so a PRNG is served rather than
+    /// rejected: its reply must then never present the output as cryptographic.
+    /// A PRNG, and a mix made only of PRNGs, come back labelled `prng`, with no
+    /// cryptographic wording anywhere on the wire.
+    #[test]
+    fn prng_source_replies_are_never_labelled_cryptographic() {
+        use crate::mcp::protocol::ToolContent;
+
+        fn call(tool: &str, args: Value) -> String {
+            let result = call_tool(&CallToolParams {
+                name: tool.to_string(),
+                arguments: Some(args),
+            });
+            assert!(!result.is_error, "{tool} failed: {:?}", result.content);
+            match result.content.as_slice() {
+                [ToolContent::Text { text }] => text.clone(),
+                other => panic!("{tool} expected one text block, got {other:?}"),
+            }
+        }
+
+        let cases = [
+            ("chance_bytes", json!({ "count": 16, "encoding": "hex" })),
+            ("chance_password", json!({ "length": 16 })),
+        ];
+
+        let mut sources = vec!["pcg64"];
+        #[cfg(feature = "mixing")]
+        sources.push("mix:pcg64,splitmix64");
+
+        for source in sources {
+            for (tool, mut args) in cases.clone() {
+                args["source"] = json!(source);
+                let reply = call(tool, args);
+                let value: Value = serde_json::from_str(&reply).expect("reply is JSON");
+                assert_eq!(
+                    value["provenance"]["source_kind"], "prng",
+                    "{tool} with source {source}: {reply}"
+                );
+                let lowered = reply.to_lowercase();
+                for claim in ["cryptograph", "csprng"] {
+                    assert!(
+                        !lowered.contains(claim),
+                        "{tool} with source {source} describes the output as {claim}: {reply}"
+                    );
+                }
+            }
+        }
+
+        // Contrast: the unseeded OS CSPRNG default is still reported as such.
+        for (tool, args) in cases {
+            let reply = call(tool, args);
+            let value: Value = serde_json::from_str(&reply).expect("reply is JSON");
+            assert_eq!(
+                value["provenance"]["source_kind"], "csprng",
+                "{tool}: {reply}"
+            );
+        }
+    }
+
     /// W8: an over-cap argument must surface as a tool error result
     /// (`is_error == true`), never a panic. The services layer enforces the
     /// 1 MiB byte cap; the MCP dispatch must propagate that as an error.

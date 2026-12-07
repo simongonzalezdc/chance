@@ -616,6 +616,33 @@ mod tests {
         assert!((result.provenance.entropy_bits - expected).abs() < 1e-10);
     }
 
+    /// The provenance alphabet is the generator's alphabet: 26 symbols, not the
+    /// 25 a hand-typed sum assumed, and 62 characters once symbols are off.
+    #[test]
+    fn password_alphabet_size_matches_generator_alphabet() {
+        let full = PasswordOptions::default();
+        assert_eq!(crate::methods::password::alphabet_size(&full), 88);
+
+        let plain = PasswordOptions {
+            symbols: false,
+            ..Default::default()
+        };
+        assert_eq!(crate::methods::password::alphabet_size(&plain), 62);
+
+        let req = PasswordRequest {
+            symbols: false,
+            ..Default::default()
+        };
+        let result = password(&req).unwrap();
+        assert!(
+            result.result.chars().all(|c| c.is_ascii_alphanumeric()),
+            "symbols off must not emit symbols: {}",
+            result.result
+        );
+        let expected = 16.0 * (62.0_f64).log2();
+        assert!((result.provenance.entropy_bits - expected).abs() < 1e-10);
+    }
+
     #[test]
     fn bytes_count_over_cap_rejected() {
         let req = BytesRequest {
