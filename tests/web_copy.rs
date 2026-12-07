@@ -84,3 +84,17 @@ fn tarot_copy_matches_the_deck_the_api_deals() {
         "79 cards exceeds the 78-card deck"
     );
 }
+
+/// The masthead tag sits above a source picker that offers every source, so
+/// it must not name one source as what runs "under the hood".
+#[test]
+fn masthead_tag_does_not_pin_a_source() {
+    let tag = HTML
+        .lines()
+        .find(|line| line.contains("class=\"tag\""))
+        .expect("masthead tag line");
+    assert!(
+        !tag.contains("os-csprng"),
+        "masthead names a source although any source is selectable: {tag}"
+    );
+}
