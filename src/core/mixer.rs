@@ -106,7 +106,16 @@ impl Source for Mixer {
     }
 
     fn kind(&self) -> SourceKind {
-        SourceKind::Csprng
+        if !self.sources.is_empty()
+            && self.sources.iter().all(|source| {
+                matches!(source.kind(), SourceKind::Csprng | SourceKind::Trng)
+                    && source.seed().is_none()
+            })
+        {
+            SourceKind::Csprng
+        } else {
+            SourceKind::Prng
+        }
     }
 
     fn generate_u64(&mut self) -> Result<u64, SourceError> {
@@ -177,6 +186,28 @@ mod tests {
         fn health(&self) -> SourceHealth {
             SourceHealth::Unavailable
         }
+    }
+
+    #[test]
+    fn prng_mix_is_not_reported_as_csprng() {
+        let sources = vec![
+            crate::sources::create_source("pcg64", None).unwrap(),
+            crate::sources::create_source("splitmix64", None).unwrap(),
+        ];
+        let mut mixer = Mixer::new(sources, "weak");
+        assert_eq!(mixer.kind(), SourceKind::Prng);
+        mixer.generate_u64().unwrap();
+        assert_eq!(mixer.kind(), SourceKind::Prng);
+    }
+
+    #[test]
+    fn seeded_or_mixed_strength_sources_are_not_reported_as_csprng() {
+        let seeded = crate::sources::chacha20(Some("1")).unwrap();
+        let weak = crate::sources::create_source("pcg64", None).unwrap();
+        let mut mixer = Mixer::new(vec![Box::new(AlwaysDown), weak, seeded], "fallback");
+        mixer.generate_u64().unwrap();
+        assert_eq!(mixer.kind(), SourceKind::Prng);
+        assert_eq!(two_os_mixer().kind(), SourceKind::Csprng);
     }
 
     fn two_os_mixer() -> Mixer {
